@@ -1,0 +1,5 @@
+requests
+pandas>=2.0
+duckdb>=1.1
+pyarrow
+pytest
