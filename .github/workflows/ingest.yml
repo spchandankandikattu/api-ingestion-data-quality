@@ -1,0 +1,32 @@
+name: scheduled-ingestion
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"     # every 6 hours
+  workflow_dispatch:
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+      # restore the DuckDB file from the previous run so ingestion stays incremental
+      - uses: actions/cache@v4
+        with:
+          path: data/quakes.duckdb
+          key: quakes-db-${{ github.run_id }}
+          restore-keys: quakes-db-
+      - run: python -m quake_pipeline.main run --days 30
+      - run: python -m quake_pipeline.main summary >> "$GITHUB_STEP_SUMMARY"
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-and-gold-${{ github.run_id }}
+          path: |
+            data/quality_reports/
+            data/gold/
