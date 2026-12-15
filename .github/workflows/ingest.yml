@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - run: pip install -r requirements.txt
-      - run: pytest -q
+      - run: python -m pytest -q
       # restore the DuckDB file from the previous run so ingestion stays incremental
       - uses: actions/cache@v4
         with:
@@ -21,7 +21,7 @@ jobs:
           key: quakes-db-${{ github.run_id }}
           restore-keys: quakes-db-
       - run: python -m quake_pipeline.main run --days 30
-      - run: python -m quake_pipeline.main summary >> "$GITHUB_STEP_SUMMARY"
+      - run: if [ -f data/quakes.duckdb ]; then python -m quake_pipeline.main summary >> "$GITHUB_STEP_SUMMARY"; fi
         if: always()
       - uses: actions/upload-artifact@v4
         if: always()
