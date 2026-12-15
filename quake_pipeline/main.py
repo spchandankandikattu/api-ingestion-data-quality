@@ -52,13 +52,37 @@ def run(root="data", days=30, min_mag=2.5, payload=None, now=None):
     return report
 
 
+def summary_markdown(root="data"):
+    """Markdown summary of the warehouse after a run (written to the GitHub Actions run page)."""
+    con = connect(root)
+    q = lambda sql: con.execute(sql).fetchall()
+    total, first, last = q("SELECT count(*), min(event_time), max(event_time) FROM events")[0]
+    runs = q("SELECT run_at, fetched, inserted, updated, status FROM ingestion_log ORDER BY run_at DESC LIMIT 1")
+    ok, bad = q("SELECT count(*) FILTER (WHERE status = 'success'), count(*) FILTER (WHERE status = 'quarantined') FROM ingestion_log")[0]
+    regions = q("SELECT region, events, avg_mag, max_mag FROM gold_region_30d LIMIT 5")
+    lines = ["## Earthquake pipeline run", "",
+             f"- Events in the warehouse: **{total:,}** ({first:%Y-%m-%d} to {last:%Y-%m-%d %H:%M} UTC)",
+             f"- Runs so far: {ok} succeeded, {bad} quarantined"]
+    if runs:
+        r = runs[0]
+        lines.append(f"- This run: fetched {r[1]:,}, inserted {r[2]:,}, updated (revised by USGS) {r[3]:,}, status **{r[4]}**")
+    lines += ["", "| Region (last 30 days) | Events | Avg mag | Max mag |", "|---|---|---|---|"]
+    lines += [f"| {r[0]} | {r[1]:,} | {r[2]} | {r[3]} |" for r in regions]
+    con.close()
+    return "\n".join(lines)
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run"); r.add_argument("--root", default="data"); r.add_argument("--days", type=int, default=30)
     r.add_argument("--min-mag", type=float, default=2.5)
     rep = sub.add_parser("report"); rep.add_argument("--root", default="data")
+    sm = sub.add_parser("summary"); sm.add_argument("--root", default="data")
     a = ap.parse_args()
+    if a.cmd == "summary":
+        print(summary_markdown(a.root))
+        return
     if a.cmd == "run":
         sys.exit(0 if run(a.root, a.days, a.min_mag)["passed"] else 1)
     con = connect(a.root)
